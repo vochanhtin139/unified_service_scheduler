@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1540 900" role="img" aria-labelledby="title desc">
+  <title id="title">Unified Service Scheduler production architecture on AWS EKS</title>
+  <desc id="desc">Customers reach the Scheduler Service through Route 53, CloudFront, WAF, a public Application Load Balancer, Kong Gateway outside EKS, and a private Network Load Balancer to three stateless scheduler pods. Kong assigns a correlation ID. Cognito provides identity, Aurora PostgreSQL stores bookings, and OpenTelemetry sends telemetry to OpenSearch dashboards and alert monitors.</desc>
+  <defs>
+    <style>
+      .ink{stroke:#243746;fill:none;stroke-width:2.4}
+      .zone{fill:#f4f7fb;stroke:#7692a8;stroke-width:2.2}
+      .node{fill:#fff;stroke:#637d8e;stroke-width:2}
+      .edge{fill:#e9f4fb;stroke:#37849d;stroke-width:2}
+      .data{fill:#fff4e5;stroke:#b88642;stroke-width:2}
+      .text{fill:#172b3a;font:17px system-ui,sans-serif}
+      .small{fill:#536978;font:14px system-ui,sans-serif}
+      .tiny{fill:#536978;font:12px system-ui,sans-serif}
+      .flow{stroke:#536f81;stroke-width:2.3;fill:none;marker-end:url(#arrow)}
+      .lookup{stroke:#536f81;stroke-width:2;fill:none;stroke-dasharray:2 5;marker-end:url(#arrow)}
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0 0 10 4 0 8z" fill="#536f81"/></marker>
+  </defs>
+
+  <g id="clients" aria-label="Web customers">
+    <title>Web customers</title>
+    <rect x="30" y="185" width="170" height="112" rx="14" class="node"/>
+    <text x="115" y="224" text-anchor="middle" class="text" font-weight="700">Web app</text>
+    <text x="115" y="249" text-anchor="middle" class="small">customers</text>
+    <text x="115" y="276" text-anchor="middle" class="tiny">browse · sign in · book</text>
+  </g>
+  <g id="edge" aria-label="CloudFront and edge protection">
+    <title>CloudFront distribution protected by WAF and Shield</title>
+    <rect x="250" y="185" width="190" height="112" rx="14" class="edge"/>
+    <text x="345" y="218" text-anchor="middle" class="text" font-weight="700">CloudFront</text>
+    <text x="345" y="245" text-anchor="middle" class="small">AWS WAF · Shield</text>
+    <text x="345" y="273" text-anchor="middle" class="tiny">static content · API forwarding</text>
+  </g>
+  <g id="route53" aria-label="Route 53 DNS lookup">
+    <title>Route 53 resolves the service domain to the CloudFront distribution address</title>
+    <rect x="30" y="390" width="170" height="110" rx="14" class="node"/>
+    <text x="115" y="428" text-anchor="middle" class="text" font-weight="700">Route 53</text>
+    <text x="115" y="455" text-anchor="middle" class="small">DNS lookup</text>
+    <text x="115" y="480" text-anchor="middle" class="tiny">returns CloudFront address</text>
+  </g>
+  <g id="load-balancer" aria-label="Application Load Balancer">
+    <title>Application Load Balancer and AWS Load Balancer Controller</title>
+    <rect x="490" y="185" width="190" height="112" rx="14" class="edge"/>
+    <text x="585" y="222" text-anchor="middle" class="text" font-weight="700">Public Application</text>
+    <text x="585" y="246" text-anchor="middle" class="text" font-weight="700">Load Balancer</text>
+    <text x="585" y="273" text-anchor="middle" class="tiny">HTTPS · health checks</text>
+  </g>
+
+  <g id="eks-cluster" aria-label="Amazon EKS cluster across three availability zones">
+    <title>Amazon EKS cluster in private subnets across three Availability Zones</title>
+    <rect x="730" y="300" width="430" height="355" rx="20" class="zone"/>
+    <text x="755" y="336" class="text" font-weight="700">Amazon EKS · private subnets</text>
+    <text x="755" y="359" class="small">3 AZs · managed nodes · autoscaling</text>
+    <g id="scheduler-service" aria-label="Scheduler Service deployment with three pods">
+      <title>Scheduler Service deployment distributes requests across three stateless pods</title>
+      <rect x="775" y="380" width="340" height="230" rx="15" class="edge"/>
+      <text x="945" y="408" text-anchor="middle" class="text" font-weight="700">Scheduler Service</text>
+      <g id="scheduler-service-pod-1" aria-label="Scheduler Service Pod 1">
+        <rect x="810" y="419" width="270" height="38" rx="8" class="node"/>
+        <text x="945" y="444" text-anchor="middle" class="small" font-weight="700">Scheduler Service Pod 1</text>
+      </g>
+      <g id="scheduler-service-pod-2" aria-label="Scheduler Service Pod 2">
+        <rect x="810" y="465" width="270" height="38" rx="8" class="node"/>
+        <text x="945" y="490" text-anchor="middle" class="small" font-weight="700">Scheduler Service Pod 2</text>
+      </g>
+      <g id="scheduler-service-pod-3" aria-label="Scheduler Service Pod 3">
+        <rect x="810" y="511" width="270" height="38" rx="8" class="node"/>
+        <text x="945" y="536" text-anchor="middle" class="small" font-weight="700">Scheduler Service Pod 3</text>
+      </g>
+      <text x="945" y="573" text-anchor="middle" class="small">Java · Spring Boot modular monolith</text>
+      <text x="945" y="595" text-anchor="middle" class="tiny">HPA · readiness probes</text>
+    </g>
+    <text x="945" y="635" text-anchor="middle" class="small">IAM Roles for Service Accounts · Secrets Manager</text>
+  </g>
+
+  <g id="kong-gateway" aria-label="Kong API Gateway">
+    <title>Kong runs separately from EKS, assigns correlation IDs, and routes requests</title>
+    <rect x="775" y="145" width="340" height="60" rx="12" class="edge"/>
+    <text x="945" y="171" text-anchor="middle" class="text" font-weight="700">Kong API Gateway</text>
+    <text x="945" y="194" text-anchor="middle" class="tiny">X-Correlation-ID · routing</text>
+  </g>
+  <g id="private-nlb" aria-label="Private Network Load Balancer for the EKS scheduler service">
+    <title>Private Network Load Balancer exposes the scheduler service to Kong</title>
+    <rect x="775" y="235" width="340" height="50" rx="12" class="edge"/>
+    <text x="945" y="257" text-anchor="middle" class="small" font-weight="700">Private Network Load Balancer</text>
+    <text x="945" y="277" text-anchor="middle" class="tiny">private EKS service endpoint</text>
+  </g>
+
+  <g id="aurora" aria-label="Aurora PostgreSQL booking system of record">
+    <title>Aurora PostgreSQL multi-AZ writer and readers</title>
+    <path d="M1230 135c0-22 270-22 270 0v180c0 22-270 22-270 0z" class="data"/>
+    <ellipse cx="1365" cy="135" rx="135" ry="22" class="data"/>
+    <text x="1365" y="179" text-anchor="middle" class="text" font-weight="700">Aurora PostgreSQL</text>
+    <text x="1365" y="202" text-anchor="middle" class="small">Multi-AZ · writer + read replicas</text>
+    <text x="1365" y="248" text-anchor="middle" class="small">booking source of truth</text>
+    <text x="1365" y="296" text-anchor="middle" class="tiny">interval constraints · PITR</text>
+  </g>
+  <g id="identity" aria-label="Amazon Cognito customer identity">
+    <title>Amazon Cognito provides customer identity using OpenID Connect</title>
+    <rect x="250" y="390" width="190" height="110" rx="15" class="node"/>
+    <text x="345" y="429" text-anchor="middle" class="text" font-weight="700">Amazon Cognito</text>
+    <text x="345" y="456" text-anchor="middle" class="small">OpenID Connect</text>
+    <text x="345" y="480" text-anchor="middle" class="tiny">customer sign-in</text>
+  </g>
+  <g id="observability" aria-label="OpenSearch observability dashboards and alert monitors">
+    <title>OpenTelemetry data flows to Amazon OpenSearch Service for dashboards and alert monitors</title>
+    <rect x="730" y="680" width="430" height="120" rx="15" class="node"/>
+    <text x="945" y="718" text-anchor="middle" class="text" font-weight="700">OpenTelemetry Collector</text>
+    <text x="945" y="747" text-anchor="middle" class="small">Amazon OpenSearch Service</text>
+    <text x="945" y="776" text-anchor="middle" class="small">Dashboards · alert monitors</text>
+  </g>
+  <path d="M200 241H250M440 241H490M680 241H750V175H775" class="flow"/>
+  <text x="345" y="166" text-anchor="middle" class="tiny">HTTPS · OIDC token for booking</text>
+  <text x="585" y="166" text-anchor="middle" class="tiny">HTTPS</text>
+  <path d="M945 205V235M945 285H1090V380" class="flow"/>
+  <path d="M115 297V390" class="lookup"/>
+  <text x="128" y="348" class="tiny">domain lookup</text>
+  <path d="M200 280H225V445H250" class="flow"/>
+  <text x="226" y="365" class="tiny">sign in</text>
+  <path d="M1115 490H1195V249H1230" class="flow"/>
+  <path d="M945 655V680" class="flow"/>
+</svg>

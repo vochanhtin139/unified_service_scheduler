@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 620" role="img" aria-labelledby="title desc">
+  <title id="title">Unified Service Scheduler use-case diagram</title>
+  <desc id="desc">Anonymous visitors can view availability. Customers can also sign in, manage their own vehicles, book appointments, and view their appointments. Booking requires authentication.</desc>
+  <defs>
+    <style>
+      .ink { stroke: #243746; fill: none; stroke-width: 2.4; }
+      .soft { fill: #f3f7fa; stroke: #9db1c1; stroke-width: 2; }
+      .case { fill: #ffffff; stroke: #41647a; stroke-width: 2; }
+      .text { fill: #172b3a; font: 17px system-ui, sans-serif; }
+      .small { fill: #536978; font: 14px system-ui, sans-serif; }
+      .line { stroke: #637d8e; stroke-width: 1.7; fill: none; }
+      .dashed { stroke-dasharray: 6 5; }
+    </style>
+  </defs>
+  <rect x="252" y="46" width="680" height="526" rx="18" class="soft"/>
+  <text x="276" y="80" class="text" font-weight="700">Unified Service Scheduler</text>
+
+  <g id="visitor" aria-label="Anonymous visitor">
+    <title>Anonymous visitor</title>
+    <circle cx="106" cy="206" r="20" class="ink"/>
+    <path d="M106 226v78m-31-48h62m-31 48-27 44m27-44 27 44" class="ink"/>
+    <text x="53" y="376" class="text">Visitor</text>
+    <text x="30" y="398" class="small">(not signed in)</text>
+  </g>
+  <g id="customer" aria-label="Authenticated customer">
+    <title>Authenticated customer</title>
+    <circle cx="106" cy="464" r="20" class="ink"/>
+    <path d="M106 484v55m-31-32h62m-31 32-27 40m27-40 27 40" class="ink"/>
+    <text x="48" y="600" class="text">Customer</text>
+  </g>
+
+  <ellipse id="view-availability" cx="462" cy="160" rx="142" ry="43" class="case"/>
+  <title>View available time slots</title>
+  <text x="462" y="155" text-anchor="middle" class="text">View available</text>
+  <text x="462" y="178" text-anchor="middle" class="text">time slots</text>
+
+  <ellipse id="sign-in" cx="445" cy="278" rx="125" ry="43" class="case"/>
+  <title>Sign in</title>
+  <text x="445" y="284" text-anchor="middle" class="text">Sign in / sign out</text>
+
+  <ellipse id="manage-vehicles" cx="462" cy="396" rx="142" ry="43" class="case"/>
+  <title>Manage own vehicles</title>
+  <text x="462" y="391" text-anchor="middle" class="text">Manage own</text>
+  <text x="462" y="414" text-anchor="middle" class="text">vehicles</text>
+
+  <ellipse id="book-appointment" cx="760" cy="278" rx="132" ry="43" class="case"/>
+  <title>Book a service appointment</title>
+  <text x="760" y="273" text-anchor="middle" class="text">Book service</text>
+  <text x="760" y="296" text-anchor="middle" class="text">appointment</text>
+
+  <ellipse id="view-appointments" cx="742" cy="396" rx="142" ry="43" class="case"/>
+  <title>View own appointments</title>
+  <text x="742" y="391" text-anchor="middle" class="text">View own</text>
+  <text x="742" y="414" text-anchor="middle" class="text">appointments</text>
+
+  <path d="M128 206H320" class="line"/>
+  <path d="M128 464H260V160H320" class="line"/>
+  <path d="M128 464H286V278H320" class="line"/>
+  <path d="M128 464H300V396H320" class="line"/>
+  <path d="M128 464H742V321" class="line"/>
+  <path d="M128 464H600V396" class="line"/>
+
+  <path d="M570 278H628" class="line dashed"/>
+  <text x="599" y="250" text-anchor="middle" class="small">sign-in required</text>
+</svg>
