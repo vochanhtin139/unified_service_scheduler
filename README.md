@@ -14,6 +14,18 @@ This runs `docker compose up --build --wait`, starts PostgreSQL, waits for both 
 
 The API listens on `http://localhost:8080`; health is at `http://localhost:8080/actuator/health`. PostgreSQL listens on `localhost:5432`.
 
+Open `http://localhost:8080` for the interactive demo. It loads dealership services and customer vehicles from the API, checks availability, creates real appointments, supports custom-service intervals, replays bookings with the same idempotency key, and lists customer-scoped appointment details. Switch between Alex Morgan and Jamie Patel to demonstrate ownership boundaries. The seed contains no appointment rows.
+
+Suggested walkthrough:
+
+1. Choose a dealership, vehicle, service and future weekday time; check availability.
+2. Confirm the booking, then confirm again with the same request key to demonstrate an idempotent replay.
+3. Open **My appointments** to see the assigned bay, technician, status and customer-scoped details.
+4. Switch demo customers to see the other customer's appointment list without exposing the first customer's record.
+5. Try a custom service to enter its description and end time. A service/time with no eligible resource reports unavailable; availability checks do not reserve capacity.
+
+Bookings made during the demo persist in the local database. Use the documented `./run-local.sh down --volumes` only if you intentionally want to erase the local database and all demo appointments.
+
 ## Local API quick start
 
 The local profile uses these seeded customer IDs:

@@ -17,8 +17,10 @@ It invokes `docker compose up --build --wait`, waits for PostgreSQL and API heal
 ## Progress against plan
 
 - Implemented the local runtime, Flyway schema and reference seed, catalogue and availability endpoints, transactional/idempotent booking, and customer-scoped appointment reads.
+- Added a browser-based local demo UI at `/` covering the customer booking, availability, custom service, idempotency, and appointment-details flows; it uses the real API and does not fabricate appointments.
 - Added unit, PostgreSQL component, and HTTP system tests. `./mvnw -B test` passes all 14 tests.
 - `./run-local.sh config` passes. `./run-local.sh up --build --wait` builds and starts the stack, then returns after both PostgreSQL and the API are healthy.
+- Verified the live UI in a browser at desktop and mobile widths, including availability, booking, idempotent replay, custom-service availability, and customer-scoped appointment details. The UI static page is covered by the HTTP system test.
 - Verified the live health endpoint, dealership and vehicle catalogue, availability response, and seeded counts: 2 customers, 2 dealerships, 4 services, and 0 appointments.
 - Remaining delivery step: create the planned focused local commits after Git author name and email are configured. No remote or push is configured.
 
@@ -35,6 +37,7 @@ It invokes `docker compose up --build --wait`, waits for PostgreSQL and API heal
 - **Service/time rules:** Listed services have fixed duration. Custom services require a description and explicit end time. Validate 30-minute increments, one local business day, dealership hours, dealership offering, and technician eligibility.
 - **Availability:** Availability checks report whether resources appear available at query time; they do not reserve a bay or technician. Booking rechecks atomically.
 - **Conflict policy:** First confirmed wins. A losing request remains unconfirmed and receives HTTP 409.
+- **Local demo UI:** Serve a dependency-free browser interface from Spring Boot at `/`. Use API-provided catalogue and vehicle data, real availability/booking requests, a local customer selector, idempotency-key replay, and customer-scoped appointment details. Do not seed appointments.
 
 ## Implementation sequence and acceptance checks
 

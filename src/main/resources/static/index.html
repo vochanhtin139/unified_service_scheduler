@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f5">
+  <title>Service lane | Unified Service Scheduler</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Unified Service Scheduler home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M7 22.5 15.8 7l9.1 15.5h-5.2l-3.9-6.7-3.8 6.7H7Z" fill="currentColor"/>
+            <circle cx="23.5" cy="8.5" r="3.5" fill="#E5A76B"/>
+          </svg>
+        </span>
+        <span class="brand-name">lane<span>flow</span></span>
+        <span class="brand-divider"></span>
+        <span class="brand-caption">SERVICE SCHEDULER</span>
+      </a>
+      <div class="topbar-tools">
+        <div id="apiStatus" class="api-status" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="apiStatusText">Connecting to local API</span>
+        </div>
+        <label class="customer-switcher">
+          <span>DEMO CUSTOMER</span>
+          <select id="customerSelect" aria-label="Select demo customer">
+            <option value="10000000-0000-4000-8000-000000000001">Alex Morgan</option>
+            <option value="10000000-0000-4000-8000-000000000002">Jamie Patel</option>
+          </select>
+        </label>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-line"></span> LOCAL DEMO · LIVE POSTGRESQL</p>
+          <h1>Make every service<br><em>visit run smoothly.</em></h1>
+          <p class="hero-description">Explore the booking journey from availability to a confirmed bay and technician. Every booking below is created by the real API.</p>
+        </div>
+        <div class="hero-aside">
+          <div class="hero-art" aria-hidden="true">
+            <div class="art-sun"></div>
+            <div class="art-road"></div>
+            <div class="art-car">
+              <span class="car-body"></span>
+              <span class="car-window"></span>
+              <span class="car-wheel wheel-one"></span>
+              <span class="car-wheel wheel-two"></span>
+            </div>
+            <span class="art-spark spark-one">✦</span>
+            <span class="art-spark spark-two">✦</span>
+          </div>
+          <div class="hero-metric">
+            <span class="metric-label">APPOINTMENTS IN VIEW</span>
+            <strong id="appointmentCount">—</strong>
+            <span id="customerNameCaption">for Alex Morgan</span>
+          </div>
+        </div>
+      </section>
+
+      <nav class="view-tabs" aria-label="Demo sections">
+        <button class="view-tab is-active" type="button" data-view="bookingView" aria-current="page">
+          <span class="tab-index">01</span> New booking
+        </button>
+        <button class="view-tab" type="button" data-view="appointmentsView">
+          <span class="tab-index">02</span> My appointments
+          <span id="appointmentBadge" class="tab-badge">0</span>
+        </button>
+        <span class="tabs-note">Appointments are never pre-seeded</span>
+      </nav>
+
+      <section id="bookingView" class="view-panel">
+        <div class="booking-layout">
+          <section class="card booking-card" aria-labelledby="bookingHeading">
+            <div class="card-heading">
+              <div>
+                <p class="section-label"><span>01</span> PLAN A VISIT</p>
+                <h2 id="bookingHeading">Build your appointment</h2>
+                <p class="muted">Choose a location, service, vehicle and time.</p>
+              </div>
+              <span class="step-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M7.5 3.75v3m9-3v3M4.5 9h15M6 5.25h12A1.5 1.5 0 0 1 19.5 6.75v12A1.5 1.5 0 0 1 18 20.25H6a1.5 1.5 0 0 1-1.5-1.5v-12A1.5 1.5 0 0 1 6 5.25Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </span>
+            </div>
+
+            <form id="bookingForm" novalidate>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Dealership <b>*</b></span>
+                  <select id="dealershipSelect" required>
+                    <option value="">Loading dealerships…</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Service type <b>*</b></span>
+                  <select id="serviceSelect" required disabled>
+                    <option value="">Choose a dealership first</option>
+                  </select>
+                </label>
+                <label class="field field-wide">
+                  <span>Vehicle <b>*</b></span>
+                  <select id="vehicleSelect" required disabled>
+                    <option value="">Loading vehicles…</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Preferred date <b>*</b></span>
+                  <input id="dateInput" type="date" required>
+                </label>
+                <label class="field">
+                  <span>Start time <b>*</b></span>
+                  <input id="timeInput" type="time" step="1800" value="09:00" required>
+                </label>
+                <p id="timezoneHint" class="field-hint field-wide">Times are entered in the dealership's local time.</p>
+
+                <div id="customFields" class="custom-fields field-wide" hidden>
+                  <label class="field">
+                    <span>What needs attention? <b>*</b></span>
+                    <input id="customDescription" type="text" maxlength="200" placeholder="e.g. Diagnose a dashboard warning" autocomplete="off">
+                  </label>
+                  <label class="field">
+                    <span>Preferred end time <b>*</b></span>
+                    <input id="endTimeInput" type="time" step="1800">
+                  </label>
+                  <p class="field-hint field-wide">Custom services need a description and an end time. The interval must follow the scheduling rules.</p>
+                </div>
+              </div>
+
+              <div class="duration-strip">
+                <span class="duration-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.25" stroke="currentColor" stroke-width="1.5"/><path d="M10 5.75v4.5l3 1.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                </span>
+                <span id="durationSummary">Select a service to see its duration.</span>
+                <span class="duration-tag">ADVISORY CHECK</span>
+              </div>
+
+              <div class="idempotency-row">
+                <div>
+                  <label for="idempotencyKey">Request key</label>
+                  <p>Reuse it to safely replay the same booking.</p>
+                </div>
+                <div class="key-control">
+                  <input id="idempotencyKey" type="text" maxlength="200" aria-label="Idempotency key">
+                  <button id="newKeyButton" class="icon-button" type="button" aria-label="Generate a new request key" title="Generate a new request key">
+                    <svg viewBox="0 0 20 20" fill="none"><path d="M16.25 8.25A6.5 6.5 0 0 0 5.18 4.1L3.75 5.5m0 0V2.75m0 2.75H6.5M3.75 11.75a6.5 6.5 0 0 0 11.07 4.15l1.43-1.4m0 0v2.75m0-2.75H13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button id="checkAvailabilityButton" class="button button-secondary" type="button">
+                  <span class="button-icon" aria-hidden="true">⌕</span> Check availability
+                </button>
+                <button id="bookButton" class="button button-primary" type="button">
+                  Confirm appointment <span aria-hidden="true">↗</span>
+                </button>
+              </div>
+            </form>
+
+            <div id="availabilityResult" class="availability-result" hidden aria-live="polite"></div>
+            <div id="bookingNotice" class="notice" role="status" aria-live="polite" hidden></div>
+          </section>
+
+          <aside class="booking-aside">
+            <section class="card capacity-card">
+              <div class="aside-card-top">
+                <span class="aside-icon green-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none"><path d="M4.75 12.5 9.5 17l9.75-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/></svg>
+                </span>
+                <span class="live-pill"><i></i> LIVE CHECK</span>
+              </div>
+              <h3>Availability is a snapshot</h3>
+              <p>Checking a time does not reserve capacity. When you confirm, the API rechecks and assigns an eligible bay and technician in one transaction.</p>
+              <div class="capacity-rule"><span>Booking guarantee</span><strong>First confirmed wins</strong></div>
+            </section>
+
+            <section class="card demo-card">
+              <p class="section-label"><span>02</span> DEMO PATH</p>
+              <h3>Walk through the journey</h3>
+              <ol class="demo-steps">
+                <li><span>1</span><div><strong>Check a time</strong><small>See the live capacity response.</small></div></li>
+                <li><span>2</span><div><strong>Confirm the booking</strong><small>A real appointment is saved.</small></div></li>
+                <li><span>3</span><div><strong>Replay safely</strong><small>Keep the same key and request.</small></div></li>
+                <li><span>4</span><div><strong>Switch customers</strong><small>Compare owner-scoped records.</small></div></li>
+              </ol>
+              <button id="openAppointmentsButton" class="text-button" type="button">View appointments <span aria-hidden="true">→</span></button>
+            </section>
+
+            <div class="demo-note">
+              <span aria-hidden="true">i</span>
+              <p>This local demo uses seeded customers and reference data. <strong>No appointments are mocked or preloaded.</strong></p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="appointmentsView" class="view-panel" hidden>
+        <div class="appointments-heading">
+          <div>
+            <p class="section-label"><span>02</span> CUSTOMER RECORD</p>
+            <h2>Your appointments</h2>
+            <p id="appointmentsIntro" class="muted">Confirmed visits for Alex Morgan.</p>
+          </div>
+          <button id="refreshAppointmentsButton" class="button button-secondary" type="button">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16.25 8.25A6.5 6.5 0 0 0 5.18 4.1L3.75 5.5m0 0V2.75m0 2.75H6.5M3.75 11.75a6.5 6.5 0 0 0 11.07 4.15l1.43-1.4m0 0v2.75m0-2.75H13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Refresh list
+          </button>
+        </div>
+
+        <div class="appointments-layout">
+          <section class="card appointment-list-card">
+            <div class="list-heading">
+              <div><h3>Booking history</h3><p>Only this customer's appointments are shown.</p></div>
+              <span id="listCount" class="list-count">0 visits</span>
+            </div>
+            <div id="appointmentList" class="appointment-list"></div>
+          </section>
+          <aside id="appointmentDetail" class="card appointment-detail" aria-live="polite">
+            <div class="detail-empty">
+              <span class="detail-empty-icon" aria-hidden="true">↗</span>
+              <h3>Appointment details</h3>
+              <p>Select a visit to see its assigned bay, technician, time and status.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>LANEFLOW <span class="footer-dot">·</span> LOCAL DEMO</span>
+      <span>Spring Boot API <span class="footer-dot">·</span> PostgreSQL <span class="footer-dot">·</span> Resource-safe bookings</span>
+    </footer>
+  </div>
+</body>
+</html>

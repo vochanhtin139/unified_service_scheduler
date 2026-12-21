@@ -74,6 +74,14 @@ class AppointmentApiSystemTest {
         assertThat(count("service_types")).isEqualTo(4);
         assertThat(count("appointments")).isZero();
 
+        HttpResponse<String> demoUi = get("/", Map.of());
+        assertThat(demoUi.statusCode()).isEqualTo(200);
+        assertThat(demoUi.headers().firstValue("Content-Type").orElse(""))
+                .contains("text/html");
+        assertThat(demoUi.body())
+                .contains("Make every service", "Check availability", "My appointments");
+        assertThat(get("/app.js", Map.of()).statusCode()).isEqualTo(200);
+
         HttpResponse<String> health = get("/actuator/health", Map.of());
         assertThat(health.statusCode()).isEqualTo(200);
         assertThat(health.body()).contains("\"status\":\"UP\"");
