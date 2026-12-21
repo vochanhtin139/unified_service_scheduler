@@ -69,3 +69,18 @@ The local version does not implement Route 53, CloudFront, ALB, Cognito, Kong, o
 ## Build and tests
 
 Run the test suite with `./mvnw test`. PostgreSQL-backed component and system tests use Testcontainers and require Docker Desktop to be running. They verify the local fixture starts without appointment rows, create bookings through the API, and exercise ownership, database exclusion constraints, and concurrent requests.
+
+## AI collaboration narrative
+
+After completing each step in the implementation plan, I run an AI-driven agentic workflow to review and validate the change before moving on. The pipeline is executed by AI and runs sequentially: a failure stops the workflow, except that explicitly optional stages may be skipped.
+
+1. **Rebase:** Bring the latest `main` branch into the current branch when needed. This step may be skipped when the current branch was just created from an up-to-date `main`.
+2. **Fresh-context code review:** Open new agent sessions without prior conversation context and ask them to review the code independently. Starting fresh helps reduce anchoring on earlier decisions and can surface bugs or concerns missed during implementation.
+3. **Manual API testing:** Have an agent derive test scenarios from the code change and exercise the service API with manual requests, checking the responses and resulting behavior.
+4. **Automated tests:** Run the unit, component, and system test suites.
+5. **OpenSpec documentation:** For larger projects with multiple contributors, have an agent read the code changes and document them in OpenSpec. Specs capture what the team intends to build and help keep contributors and coding agents aligned as the work evolves.
+6. **Linting:** Run the code linter and stop if it reports lint errors.
+7. **CI (optional):** Trigger the CI pipeline when applicable. This stage passes only when CI succeeds.
+8. **Push:** Push the branch to GitHub after the required workflow stages pass.
+
+The developer remains the final reviewer. By the time I review a change, the workflow has filtered out many routine issues, so I can focus on the remaining design and correctness decisions. AI assistance supports that review; it does not replace it.
