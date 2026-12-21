@@ -1,0 +1,6 @@
+.git
+.lavish
+.mvn
+target
+docs
+*.pdf
