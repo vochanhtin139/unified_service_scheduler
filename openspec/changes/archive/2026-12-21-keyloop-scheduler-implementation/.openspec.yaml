@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-21
+goal: Record the completed Keyloop scheduler implementation against every phase
+  of the accepted implementation plan.
