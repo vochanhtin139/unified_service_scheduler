@@ -18,10 +18,11 @@ It invokes `docker compose up --build --wait`, waits for PostgreSQL and API heal
 
 - Implemented the local runtime, Flyway schema and reference seed, catalogue and availability endpoints, transactional resource-constrained booking, and customer-scoped appointment reads.
 - Added a browser-based local demo UI at `/` covering customer booking, availability, custom service, and appointment details; it uses the real API and does not fabricate appointments.
-- Added unit, PostgreSQL component, and HTTP system tests. `./mvnw -B test` passes all 14 tests.
+- Removed request-level idempotency from the booking API and demo UI. Each booking POST is a separate attempt; a Flyway migration removes the idempotency column from existing databases while preserving appointment rows.
+- Added unit, PostgreSQL component, and HTTP system tests. `./mvnw -B test` passes all 16 tests.
 - `./run-local.sh config` passes. `./run-local.sh up --build --wait` builds and starts the stack, then returns after both PostgreSQL and the API are healthy.
 - Verified the live UI in a browser at desktop and mobile widths, including availability, booking, custom-service availability, and customer-scoped appointment details. The UI static page is covered by the HTTP system test.
-- Verified the live health endpoint, dealership and vehicle catalogue, availability response, and seeded counts: 2 customers, 2 dealerships, 4 services, and 0 appointments.
+- Verified the live health endpoint, dealership and vehicle catalogue, availability response, and seeded reference data: 2 customers, 2 dealerships, and 4 services. A fresh database starts with 0 appointments; the existing local database had 3 appointments, all preserved when migration V901 was applied.
 - The repository is committed locally on `main`; no remote or push is configured.
 
 ## Agreed scope and decisions
@@ -132,7 +133,7 @@ It invokes `docker compose up --build --wait`, waits for PostgreSQL and API heal
 **Tasks**
 
 1. Add pure unit tests for interval normalization and validation.
-2. Add Testcontainers component tests against PostgreSQL for migrations, repository queries, constraints, rollback, and repeated distinct booking requests.
+2. Add Testcontainers component tests against PostgreSQL for migrations, repository queries, constraints, rollback, repeated distinct booking requests, and removal of the legacy idempotency column.
 3. Add HTTP system tests using a random port and PostgreSQL; verify startup state and end-to-end booking behavior.
 4. Add deterministic concurrency tests for both a dealership with one resource pair and one with multiple resource pairs.
 5. Assert both API response shapes/statuses and persisted database rows.
