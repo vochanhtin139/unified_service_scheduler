@@ -14,12 +14,12 @@ This runs `docker compose up --build --wait`, starts PostgreSQL, waits for both 
 
 The API listens on `http://localhost:8080`; health is at `http://localhost:8080/actuator/health`. PostgreSQL listens on `localhost:5432`.
 
-Open `http://localhost:8080` for the interactive demo. It loads dealership services and customer vehicles from the API, checks availability, creates real appointments, supports custom-service intervals, replays bookings with the same idempotency key, and lists customer-scoped appointment details. Switch between Alex Morgan and Jamie Patel to demonstrate ownership boundaries. The seed contains no appointment rows.
+Open `http://localhost:8080` for the interactive demo. It loads dealership services and customer vehicles from the API, checks availability, creates real appointments, supports custom-service intervals, and lists customer-scoped appointment details. Switch between Alex Morgan and Jamie Patel to demonstrate ownership boundaries. The seed contains no appointment rows.
 
 Suggested walkthrough:
 
 1. Choose a dealership, vehicle, service and future weekday time; check availability.
-2. Confirm the booking, then confirm again with the same request key to demonstrate an idempotent replay.
+2. Confirm the booking to create a real appointment.
 3. Open **My appointments** to see the assigned bay, technician, status and customer-scoped details.
 4. Switch demo customers to see the other customer's appointment list without exposing the first customer's record.
 5. Try a custom service to enter its description and end time. A service/time with no eligible resource reports unavailable; availability checks do not reserve capacity.
@@ -43,7 +43,7 @@ curl -H 'X-User-Id: 10000000-0000-4000-8000-000000000001' \
   http://localhost:8080/api/v1/vehicles
 ```
 
-Availability is an advisory `POST /api/v1/availability` request with `dealershipId`, `serviceTypeId`, and ISO-8601 `startsAt`. To create a real appointment, call `POST /api/v1/appointments` with `X-User-Id` and a unique `Idempotency-Key` header plus `vehicleId`, `dealershipId`, `serviceTypeId`, and `startsAt`. For a custom service, use the seeded custom-service type and include `customServiceDescription` and `endsAt`. The API returns HTTP 409 if the desired interval loses a booking race.
+Availability is an advisory `POST /api/v1/availability` request with `dealershipId`, `serviceTypeId`, and ISO-8601 `startsAt`. To create a real appointment, call `POST /api/v1/appointments` with `X-User-Id` and `vehicleId`, `dealershipId`, `serviceTypeId`, and `startsAt`. For a custom service, use the seeded custom-service type and include `customServiceDescription` and `endsAt`. The API returns HTTP 409 if the desired interval loses a booking race. There is no request idempotency or duplicate suppression; each booking POST is a separate attempt.
 
 The routes that use `X-User-Id` are available only in the `local` profile. This header merely selects a seed customer; it is not an authentication mechanism.
 
@@ -57,7 +57,6 @@ curl -X POST http://localhost:8080/api/v1/availability \
 curl -X POST http://localhost:8080/api/v1/appointments \
   -H 'Content-Type: application/json' \
   -H 'X-User-Id: 10000000-0000-4000-8000-000000000001' \
-  -H 'Idempotency-Key: quickstart-alex-oil-change-2030-01-07' \
   -d '{"vehicleId":"60000000-0000-4000-8000-000000000001","dealershipId":"20000000-0000-4000-8000-000000000001","serviceTypeId":"30000000-0000-4000-8000-000000000001","startsAt":"2030-01-07T09:00:00Z"}'
 ```
 
@@ -69,4 +68,4 @@ The local version does not implement Route 53, CloudFront, ALB, Cognito, Kong, o
 
 ## Build and tests
 
-Run the test suite with `./mvnw test`. PostgreSQL-backed component and system tests use Testcontainers and require Docker Desktop to be running. They verify the local fixture starts without appointment rows, create bookings through the API, and exercise idempotency, ownership, database exclusion constraints, and concurrent requests.
+Run the test suite with `./mvnw test`. PostgreSQL-backed component and system tests use Testcontainers and require Docker Desktop to be running. They verify the local fixture starts without appointment rows, create bookings through the API, and exercise ownership, database exclusion constraints, and concurrent requests.

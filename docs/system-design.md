@@ -112,11 +112,11 @@ The production target is AWS, with Amazon EKS running the application across mul
 
 1. A visitor opens the web application. Route 53 resolves the domain to CloudFront; CloudFront serves the web assets. When the client requests data, HTTPS traffic passes through WAF and the public ALB to Kong.
 2. A visitor may request dealership/service availability without signing in. The scheduler checks catalogue, service duration, dealership-local resources, technician qualification, and existing appointment intervals, then returns times that appear available. This is an advisory result, not a reservation.
-3. To book, the customer signs in through Cognito. The client sends the access token and a booking request containing the selected vehicle, dealership, service (or custom description), and interval to `POST /api/v1/appointments`. It includes an idempotency key so a safe retry can return the original result.
+3. To book, the customer signs in through Cognito. The client sends the access token and a booking request containing the selected vehicle, dealership, service (or custom description), and interval to `POST /api/v1/appointments`.
 4. Kong removes any client-supplied `X-Correlation-ID`, generates a UUID v4, forwards it with the request, and returns it in the response. Kong routes the request over the private NLB to a scheduler pod.
 5. The scheduler validates the token, confirms that the vehicle belongs to the customer, validates the requested interval and service, and opens a database transaction against the Aurora writer. It considers only bays at the selected dealership and technicians eligible for the selected service.
 6. The service attempts to assign both resources for the complete interval and inserts the appointment. PostgreSQL exclusion constraints reject overlapping use of either resource, including when concurrent requests race. The transaction commits the appointment and both assignments together.
-7. On success, the API returns the confirmed appointment. If no eligible bay/technician pair remains, it returns a conflict (HTTP 409) with the request unconfirmed; the client can choose an alternative. A retry with the same idempotency key does not create a duplicate.
+7. On success, the API returns the confirmed appointment. If no eligible bay/technician pair remains, it returns a conflict (HTTP 409) with the request unconfirmed; the client can choose an alternative. The API does not deduplicate repeated booking requests.
 8. Kong and the service emit structured telemetry. OpenTelemetry carries trace context and exports telemetry through the Collector to OpenSearch for search, dashboards, and alert monitors.
 
 ### Technology choices and rationale
@@ -147,7 +147,7 @@ An application-side “check, then insert” is not sufficient: two requests can
 
 ### Booking correctness, security, and resilience
 
-- The booking operation rechecks availability against the Aurora writer and commits the appointment and both resource assignments in one transaction. It uses idempotency keys so a retry after a network timeout does not create duplicate appointments.
+- The booking operation rechecks availability against the Aurora writer and commits the appointment and both resource assignments in one transaction. There is no request-level retry or idempotency mechanism; clients should not blindly resend a booking after an uncertain network outcome.
 - PostgreSQL exclusion constraints over half-open appointment intervals (`[start, end)`) prevent overlapping active bookings on the same bay or the same technician. The service can try another eligible resource pair if a candidate conflicts; if none is available, the customer gets a conflict response and can choose another time.
 - Resource selection and database constraints are scoped to the dealership. Do not serialize every customer's request behind a single global dealership/slot lock.
 - Read replicas can serve non-authoritative views; they must not be used for the final availability decision because replication can lag.

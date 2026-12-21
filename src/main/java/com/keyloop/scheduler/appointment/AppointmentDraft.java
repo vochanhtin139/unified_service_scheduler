@@ -15,7 +15,6 @@ public record AppointmentDraft(
         UUID serviceBayId,
         UUID technicianId,
         Instant startsAt,
-        Instant endsAt,
-        String idempotencyKey
+        Instant endsAt
 ) {
 }

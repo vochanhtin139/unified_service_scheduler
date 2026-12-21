@@ -16,8 +16,7 @@ public record AppointmentRecord(
         UUID technicianId,
         Instant startsAt,
         Instant endsAt,
-        Instant createdAt,
-        String idempotencyKey
+        Instant createdAt
 ) {
 
     public AppointmentView toView() {

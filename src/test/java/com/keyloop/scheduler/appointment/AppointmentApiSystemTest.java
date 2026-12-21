@@ -36,7 +36,9 @@ class AppointmentApiSystemTest {
     private static final String CUSTOMER_ONE = "10000000-0000-4000-8000-000000000001";
     private static final String CUSTOMER_TWO = "10000000-0000-4000-8000-000000000002";
     private static final String VEHICLE_ONE = "60000000-0000-4000-8000-000000000001";
+    private static final String VEHICLE_ALEX_TWO = "60000000-0000-4000-8000-000000000002";
     private static final String VEHICLE_TWO = "60000000-0000-4000-8000-000000000003";
+    private static final String DEALERSHIP_ONE = "20000000-0000-4000-8000-000000000001";
     private static final String DEALERSHIP_TWO = "20000000-0000-4000-8000-000000000002";
     private static final String OIL_CHANGE = "30000000-0000-4000-8000-000000000001";
     private static final Pattern ID_PATTERN = Pattern.compile("\"id\":\"([^\"]+)\"");
@@ -68,7 +70,7 @@ class AppointmentApiSystemTest {
     }
 
     @Test
-    void seededHttpFlowCreatesRealAppointmentsAndEnforcesOwnershipAndIdempotency() throws Exception {
+    void seededHttpFlowCreatesRealAppointmentsAndEnforcesOwnership() throws Exception {
         assertThat(count("customers")).isEqualTo(2);
         assertThat(count("dealerships")).isEqualTo(2);
         assertThat(count("service_types")).isEqualTo(4);
@@ -97,29 +99,14 @@ class AppointmentApiSystemTest {
         assertThat(availability.body()).contains("\"available\":true");
         assertThat(count("appointments")).isZero();
 
-        Map<String, String> firstHeaders = Map.of(
-                "X-User-Id", CUSTOMER_ONE,
-                "Idempotency-Key", "system-flow-one"
-        );
+        Map<String, String> firstHeaders = Map.of("X-User-Id", CUSTOMER_ONE);
         HttpResponse<String> first = post("/api/v1/appointments", firstHeaders, requestBody, 201);
         String appointmentId = jsonId(first.body());
         assertThat(first.body()).contains("\"status\":\"CONFIRMED\"");
 
-        HttpResponse<String> replay = post("/api/v1/appointments", firstHeaders, requestBody, 201);
-        assertThat(jsonId(replay.body())).isEqualTo(appointmentId);
-        assertThat(count("appointments")).isEqualTo(1);
-
-        HttpResponse<String> changedReplay = post(
-                "/api/v1/appointments",
-                firstHeaders,
-                fixedRequest(VEHICLE_ONE, "2030-01-08T10:00:00Z"),
-                409
-        );
-        assertThat(changedReplay.body()).contains("different booking request");
-
         HttpResponse<String> wrongOwner = post(
                 "/api/v1/appointments",
-                Map.of("X-User-Id", CUSTOMER_ONE, "Idempotency-Key", "wrong-owner"),
+                Map.of("X-User-Id", CUSTOMER_ONE),
                 fixedRequest(VEHICLE_TWO, "2030-01-08T11:00:00Z"),
                 404
         );
@@ -135,6 +122,18 @@ class AppointmentApiSystemTest {
     }
 
     @Test
+    void repeatedHttpBookingRequestsAreDistinctWhenResourcesRemain() throws Exception {
+        Map<String, String> headers = Map.of("X-User-Id", CUSTOMER_ONE);
+        String requestBody = fixedRequest(VEHICLE_ONE, DEALERSHIP_ONE, "2030-01-08T09:00:00Z");
+
+        HttpResponse<String> first = post("/api/v1/appointments", headers, requestBody, 201);
+        HttpResponse<String> second = post("/api/v1/appointments", headers, requestBody, 201);
+
+        assertThat(jsonId(second.body())).isNotEqualTo(jsonId(first.body()));
+        assertThat(count("appointments")).isEqualTo(2);
+    }
+
+    @Test
     void simultaneousClaimsForSingleResourcePairCannotOverbook() throws Exception {
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
@@ -146,14 +145,14 @@ class AppointmentApiSystemTest {
                     start,
                     CUSTOMER_ONE,
                     VEHICLE_ONE,
-                    "concurrent-one"
+                    DEALERSHIP_TWO
             ));
             var second = executor.submit(() -> compete(
                     ready,
                     start,
                     CUSTOMER_TWO,
                     VEHICLE_TWO,
-                    "concurrent-two"
+                    DEALERSHIP_TWO
             ));
 
             assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
@@ -169,7 +168,36 @@ class AppointmentApiSystemTest {
     }
 
     @Test
-    void invalidTimesAndMissingIdentityHeadersReturnClientErrors() throws Exception {
+    void concurrentClaimsTryAnotherResourcePairBeforeConflicting() throws Exception {
+        CountDownLatch ready = new CountDownLatch(3);
+        CountDownLatch start = new CountDownLatch(1);
+        assertThat(countFor("service_bays", DEALERSHIP_ONE)).isEqualTo(2);
+        assertThat(countFor("technicians", DEALERSHIP_ONE)).isEqualTo(2);
+        try (var executor = Executors.newFixedThreadPool(3)) {
+            var first = executor.submit(() -> compete(
+                    ready, start, CUSTOMER_ONE, VEHICLE_ONE, DEALERSHIP_ONE));
+            var second = executor.submit(() -> compete(
+                    ready, start, CUSTOMER_ONE, VEHICLE_ALEX_TWO, DEALERSHIP_ONE));
+            var third = executor.submit(() -> compete(
+                    ready, start, CUSTOMER_TWO, VEHICLE_TWO, DEALERSHIP_ONE));
+
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            var responses = java.util.List.of(
+                    first.get(30, TimeUnit.SECONDS),
+                    second.get(30, TimeUnit.SECONDS),
+                    third.get(30, TimeUnit.SECONDS)
+            );
+
+            assertThat(responses.stream().map(HttpResponse::statusCode).toList())
+                    .as("responses: %s", responses.stream().map(HttpResponse::body).toList())
+                    .containsExactlyInAnyOrder(201, 201, 409);
+            assertThat(count("appointments")).isEqualTo(2);
+        }
+    }
+
+    @Test
+    void invalidTimesAndMissingUserHeaderReturnClientErrors() throws Exception {
         HttpResponse<String> invalidTime = post(
                 "/api/v1/availability",
                 Map.of(),
@@ -182,7 +210,7 @@ class AppointmentApiSystemTest {
 
         HttpResponse<String> missingIdentity = post(
                 "/api/v1/appointments",
-                Map.of("Idempotency-Key", "missing-identity"),
+                Map.of(),
                 fixedRequest(VEHICLE_ONE, "2030-01-08T09:00:00Z"),
                 400
         );
@@ -195,7 +223,7 @@ class AppointmentApiSystemTest {
             CountDownLatch start,
             String customerId,
             String vehicleId,
-            String idempotencyKey
+            String dealershipId
     ) throws Exception {
         ready.countDown();
         if (!start.await(10, TimeUnit.SECONDS)) {
@@ -203,8 +231,8 @@ class AppointmentApiSystemTest {
         }
         return post(
                 "/api/v1/appointments",
-                Map.of("X-User-Id", customerId, "Idempotency-Key", idempotencyKey),
-                fixedRequest(vehicleId, "2030-01-08T09:00:00Z"),
+                Map.of("X-User-Id", customerId),
+                fixedRequest(vehicleId, dealershipId, "2030-01-08T09:00:00Z"),
                 null
         );
     }
@@ -265,9 +293,13 @@ class AppointmentApiSystemTest {
     }
 
     private static String fixedRequest(String vehicleId, String startsAt) {
+        return fixedRequest(vehicleId, DEALERSHIP_TWO, startsAt);
+    }
+
+    private static String fixedRequest(String vehicleId, String dealershipId, String startsAt) {
         return """
                 {"vehicleId":"%s","dealershipId":"%s","serviceTypeId":"%s","startsAt":"%s"}
-                """.formatted(vehicleId, DEALERSHIP_TWO, OIL_CHANGE, startsAt);
+                """.formatted(vehicleId, dealershipId, OIL_CHANGE, startsAt);
     }
 
     private static String jsonId(String body) {

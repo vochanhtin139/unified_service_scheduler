@@ -10,7 +10,6 @@ const state = {
   appointments: [],
   selectedAppointmentId: null,
   activeCustomerId: customers[0].id,
-  idempotencyKey: "",
   customerLoadSequence: 0,
   appointmentLoadSequence: 0,
   detailLoadSequence: 0
@@ -30,7 +29,6 @@ const elements = {
   customDescription: document.querySelector("#customDescription"),
   endTimeInput: document.querySelector("#endTimeInput"),
   durationSummary: document.querySelector("#durationSummary"),
-  idempotencyKey: document.querySelector("#idempotencyKey"),
   availabilityResult: document.querySelector("#availabilityResult"),
   bookingNotice: document.querySelector("#bookingNotice"),
   appointmentList: document.querySelector("#appointmentList"),
@@ -109,12 +107,6 @@ function clearNotice() {
 function clearAvailabilityResult() {
   elements.availabilityResult.hidden = true;
   elements.availabilityResult.replaceChildren();
-}
-
-function newIdempotencyKey() {
-  state.idempotencyKey = globalThis.crypto?.randomUUID?.()
-    || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  elements.idempotencyKey.value = state.idempotencyKey;
 }
 
 function setSelectOptions(select, items, labelFor, emptyText) {
@@ -501,14 +493,12 @@ async function createBooking() {
   elements.customerSelect.disabled = true;
   try {
     const payload = bookingPayload();
-    state.idempotencyKey = elements.idempotencyKey.value.trim();
-    if (!state.idempotencyKey) throw new Error("Generate or enter a request key before booking.");
     const appointment = await request("/api/v1/appointments", {
       method: "POST",
-      headers: { "X-User-Id": customerId, "Idempotency-Key": state.idempotencyKey },
+      headers: { "X-User-Id": customerId },
       body: JSON.stringify(payload)
     });
-    showNotice(`Appointment confirmed. The same request key can safely replay this booking.`, "success");
+    showNotice("Appointment confirmed and saved to this customer's record.", "success");
     state.selectedAppointmentId = null;
     await refreshAppointments();
     await loadAppointmentDetails(appointment.id);
@@ -576,7 +566,6 @@ async function onCustomerChange() {
 }
 
 async function initialize() {
-  newIdempotencyKey();
   setDefaultDate();
   try {
     const health = await request("/actuator/health");
@@ -598,10 +587,6 @@ document.querySelector("#checkAvailabilityButton").addEventListener("click", run
 document.querySelector("#bookButton").addEventListener("click", createBooking);
 document.querySelector("#refreshAppointmentsButton").addEventListener("click", () => {
   refreshAppointments().catch((error) => showNotice(error.message, "error"));
-});
-document.querySelector("#newKeyButton").addEventListener("click", () => {
-  newIdempotencyKey();
-  showNotice("New request key generated.", "success");
 });
 elements.customerSelect.addEventListener("change", onCustomerChange);
 elements.dealershipSelect.addEventListener("change", () => {

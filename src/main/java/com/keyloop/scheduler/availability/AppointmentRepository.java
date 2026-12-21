@@ -61,8 +61,7 @@ public class AppointmentRepository {
                     rs.getObject("technician_id", UUID.class),
                     rs.getTimestamp("starts_at").toInstant(),
                     rs.getTimestamp("ends_at").toInstant(),
-                    rs.getTimestamp("created_at").toInstant(),
-                    rs.getString("idempotency_key")
+                    rs.getTimestamp("created_at").toInstant()
             );
 
     private final JdbcTemplate jdbcTemplate;
@@ -119,31 +118,13 @@ public class AppointmentRepository {
         );
     }
 
-    public void lockIdempotencyKey(UUID customerId, String idempotencyKey) {
-        jdbcTemplate.query(
-                "SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))",
-                rs -> {
-                },
-                customerId.toString(),
-                idempotencyKey
-        );
-    }
-
-    public Optional<AppointmentRecord> findByIdempotencyKey(UUID customerId, String idempotencyKey) {
-        return jdbcTemplate.query("""
-                SELECT *
-                FROM appointments
-                WHERE customer_id = ? AND idempotency_key = ?
-                """, APPOINTMENT_ROW_MAPPER, customerId, idempotencyKey).stream().findFirst();
-    }
-
     public AppointmentRecord insert(AppointmentDraft appointment) {
         List<AppointmentRecord> inserted = jdbcTemplate.query("""
                 INSERT INTO appointments (
                     id, customer_id, vehicle_id, dealership_id, service_type_id,
                     custom_service, custom_service_description, duration_minutes,
-                    service_bay_id, technician_id, starts_at, ends_at, idempotency_key
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    service_bay_id, technician_id, starts_at, ends_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 RETURNING *
                 """,
                 APPOINTMENT_ROW_MAPPER,
@@ -158,8 +139,7 @@ public class AppointmentRepository {
                 appointment.serviceBayId(),
                 appointment.technicianId(),
                 timestamp(appointment.startsAt()),
-                timestamp(appointment.endsAt()),
-                appointment.idempotencyKey()
+                timestamp(appointment.endsAt())
         );
         return inserted.getFirst();
     }

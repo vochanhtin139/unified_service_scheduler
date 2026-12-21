@@ -47,10 +47,9 @@ public class AppointmentController {
     @PostMapping("/appointments")
     public ResponseEntity<AppointmentView> createAppointment(
             @RequestHeader("X-User-Id") @NotNull UUID customerId,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody CreateAppointmentRequest request
     ) {
-        AppointmentView appointment = appointmentService.create(customerId, idempotencyKey, request);
+        AppointmentView appointment = appointmentService.create(customerId, request);
         var location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
                 .buildAndExpand(appointment.id())

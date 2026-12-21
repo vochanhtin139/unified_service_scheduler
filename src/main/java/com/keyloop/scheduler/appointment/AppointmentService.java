@@ -9,7 +9,6 @@ import com.keyloop.scheduler.availability.ResourcePair;
 import com.keyloop.scheduler.catalog.CatalogRepository;
 import com.keyloop.scheduler.catalog.Dealership;
 import com.keyloop.scheduler.catalog.ServiceType;
-import com.keyloop.scheduler.common.BadRequestException;
 import com.keyloop.scheduler.common.BookingConflictException;
 import com.keyloop.scheduler.common.ResourceNotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -45,10 +44,8 @@ public class AppointmentService {
 
     public AppointmentView create(
             UUID customerId,
-            String idempotencyKey,
             CreateAppointmentRequest request
     ) {
-        validateIdempotencyKey(idempotencyKey);
         requireCustomer(customerId);
 
         if (catalogRepository.findVehicle(request.vehicleId(), customerId).isEmpty()) {
@@ -75,23 +72,6 @@ public class AppointmentService {
         }
 
         AppointmentRecord appointment = transactionTemplate.execute(status -> {
-            appointmentRepository.lockIdempotencyKey(customerId, idempotencyKey);
-            var existing = appointmentRepository.findByIdempotencyKey(customerId, idempotencyKey);
-            if (existing.isPresent()) {
-                if (!sameRequest(
-                        existing.get(),
-                        customerId,
-                        request,
-                        serviceType,
-                        interval
-                )) {
-                    throw new BookingConflictException(
-                            "Idempotency-Key was already used with a different booking request."
-                    );
-                }
-                return existing.get();
-            }
-
             Set<ResourcePair> attemptedPairs = new HashSet<>();
             while (true) {
                 List<ResourcePair> candidates = appointmentRepository.findAvailablePairs(
@@ -121,8 +101,7 @@ public class AppointmentService {
                             pair.serviceBayId(),
                             pair.technicianId(),
                             interval.startsAt(),
-                            interval.endsAt(),
-                            idempotencyKey
+                            interval.endsAt()
                     );
                     AppointmentRecord created = appointmentRepository.insert(draft);
                     status.releaseSavepoint(savepoint);
@@ -162,34 +141,6 @@ public class AppointmentService {
         if (!catalogRepository.customerExists(customerId)) {
             throw new ResourceNotFoundException("Customer was not found.");
         }
-    }
-
-    private static void validateIdempotencyKey(String idempotencyKey) {
-        if (idempotencyKey == null || idempotencyKey.isBlank()
-                || idempotencyKey.trim().length() > 200) {
-            throw new BadRequestException("Idempotency-Key must contain between 1 and 200 characters.");
-        }
-    }
-
-    private static boolean sameRequest(
-            AppointmentRecord existing,
-            UUID customerId,
-            CreateAppointmentRequest request,
-            ServiceType serviceType,
-            NormalizedAppointment interval
-    ) {
-        return existing.customerId().equals(customerId)
-                && existing.vehicleId().equals(request.vehicleId())
-                && existing.dealershipId().equals(request.dealershipId())
-                && existing.serviceTypeId().equals(request.serviceTypeId())
-                && existing.customService() == serviceType.customService()
-                && java.util.Objects.equals(
-                        existing.customServiceDescription(),
-                        interval.customServiceDescription()
-                )
-                && existing.durationMinutes() == interval.durationMinutes()
-                && existing.startsAt().equals(interval.startsAt())
-                && existing.endsAt().equals(interval.endsAt());
     }
 
     private static boolean isExclusionViolation(Throwable exception) {

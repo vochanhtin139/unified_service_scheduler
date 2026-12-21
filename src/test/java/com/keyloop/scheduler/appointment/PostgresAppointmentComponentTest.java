@@ -35,6 +35,7 @@ class PostgresAppointmentComponentTest {
     private static final UUID CUSTOMER_TWO = UUID.fromString("10000000-0000-4000-8000-000000000002");
     private static final UUID VEHICLE_ONE = UUID.fromString("60000000-0000-4000-8000-000000000001");
     private static final UUID VEHICLE_TWO = UUID.fromString("60000000-0000-4000-8000-000000000003");
+    private static final UUID DEALERSHIP_ONE = UUID.fromString("20000000-0000-4000-8000-000000000001");
     private static final UUID DEALERSHIP_TWO = UUID.fromString("20000000-0000-4000-8000-000000000002");
     private static final UUID OIL_CHANGE = UUID.fromString("30000000-0000-4000-8000-000000000001");
     private static final OffsetDateTime START = OffsetDateTime.parse("2030-01-08T09:00:00Z");
@@ -87,6 +88,11 @@ class PostgresAppointmentComponentTest {
         assertThat(count("dealerships")).isEqualTo(2);
         assertThat(count("service_types")).isEqualTo(4);
         assertThat(count("appointments")).isZero();
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM information_schema.columns
+                WHERE table_name = 'appointments' AND column_name = 'idempotency_key'
+                """, Integer.class)).isZero();
         assertThat(catalogRepository.findDealerships()).hasSize(2);
     }
 
@@ -111,27 +117,22 @@ class PostgresAppointmentComponentTest {
     }
 
     @Test
-    void transactionPersistsOneBookingAndReplaysTheSameIdempotencyKey() {
-        CreateAppointmentRequest request = request(VEHICLE_ONE, DEALERSHIP_TWO, START);
+    void repeatedBookingRequestsCreateDistinctAppointmentsWhenResourcesAllow() {
+        CreateAppointmentRequest request = request(VEHICLE_ONE, DEALERSHIP_ONE, START);
 
-        AppointmentView first = appointmentService.create(CUSTOMER_ONE, "component-idempotency", request);
-        AppointmentView replay = appointmentService.create(CUSTOMER_ONE, "component-idempotency", request);
+        AppointmentView first = appointmentService.create(CUSTOMER_ONE, request);
+        AppointmentView second = appointmentService.create(CUSTOMER_ONE, request);
 
-        assertThat(replay.id()).isEqualTo(first.id());
-        assertThat(count("appointments")).isEqualTo(1);
-        assertThatThrownBy(() -> appointmentService.create(
-                CUSTOMER_ONE,
-                "component-idempotency",
-                request(VEHICLE_ONE, DEALERSHIP_TWO, START.plusHours(1))
-        )).isInstanceOf(com.keyloop.scheduler.common.BookingConflictException.class);
-        assertThat(count("appointments")).isEqualTo(1);
+        assertThat(second.id()).isNotEqualTo(first.id());
+        assertThat(second.serviceBayId()).isNotEqualTo(first.serviceBayId());
+        assertThat(second.technicianId()).isNotEqualTo(first.technicianId());
+        assertThat(count("appointments")).isEqualTo(2);
     }
 
     @Test
     void postgresExclusionConstraintsProtectBaysAndTechniciansIndependently() {
         AppointmentView baseline = appointmentService.create(
                 CUSTOMER_ONE,
-                "constraint-baseline",
                 request(VEHICLE_ONE, DEALERSHIP_TWO, START)
         );
         UUID alternateBay = UUID.randomUUID();
@@ -156,12 +157,12 @@ class PostgresAppointmentComponentTest {
 
         assertConstraintViolation(
                 () -> insertRaw(CUSTOMER_TWO, VEHICLE_TWO, DEALERSHIP_TWO, baseline.serviceBayId(),
-                        alternateTechnician, "constraint-bay-overlap"),
+                        alternateTechnician),
                 "appointments_bay_no_overlap"
         );
         assertConstraintViolation(
                 () -> insertRaw(CUSTOMER_TWO, VEHICLE_TWO, DEALERSHIP_TWO, alternateBay,
-                        baseline.technicianId(), "constraint-technician-overlap"),
+                        baseline.technicianId()),
                 "appointments_technician_no_overlap"
         );
         assertThat(count("appointments")).isEqualTo(1);
@@ -172,15 +173,13 @@ class PostgresAppointmentComponentTest {
         assertConstraintViolation(
                 () -> insertRaw(CUSTOMER_ONE, VEHICLE_TWO, DEALERSHIP_TWO,
                         UUID.fromString("40000000-0000-4000-8000-000000000003"),
-                        UUID.fromString("50000000-0000-4000-8000-000000000003"),
-                        "wrong-vehicle-owner"),
+                        UUID.fromString("50000000-0000-4000-8000-000000000003")),
                 "appointments_vehicle_owner_fk"
         );
         assertConstraintViolation(
                 () -> insertRaw(CUSTOMER_ONE, VEHICLE_ONE, DEALERSHIP_TWO,
                         UUID.fromString("40000000-0000-4000-8000-000000000001"),
-                        UUID.fromString("50000000-0000-4000-8000-000000000003"),
-                        "wrong-dealership-bay"),
+                        UUID.fromString("50000000-0000-4000-8000-000000000003")),
                 "appointments_dealership_bay_fk"
         );
         assertThat(count("appointments")).isZero();
@@ -195,15 +194,14 @@ class PostgresAppointmentComponentTest {
             UUID vehicleId,
             UUID dealershipId,
             UUID bayId,
-            UUID technicianId,
-            String idempotencyKey
+            UUID technicianId
     ) {
         jdbcTemplate.update("""
                 INSERT INTO appointments (
                     id, customer_id, vehicle_id, dealership_id, service_type_id,
                     custom_service, custom_service_description, duration_minutes,
-                    service_bay_id, technician_id, starts_at, ends_at, idempotency_key
-                ) VALUES (?, ?, ?, ?, ?, FALSE, NULL, 60, ?, ?, ?, ?, ?)
+                    service_bay_id, technician_id, starts_at, ends_at
+                ) VALUES (?, ?, ?, ?, ?, FALSE, NULL, 60, ?, ?, ?, ?)
                 """,
                 UUID.randomUUID(),
                 customerId,
@@ -213,8 +211,7 @@ class PostgresAppointmentComponentTest {
                 bayId,
                 technicianId,
                 Timestamp.from(START.toInstant()),
-                Timestamp.from(START.plusHours(1).toInstant()),
-                idempotencyKey
+                Timestamp.from(START.plusHours(1).toInstant())
         );
     }
 

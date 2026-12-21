@@ -16,13 +16,13 @@ It invokes `docker compose up --build --wait`, waits for PostgreSQL and API heal
 
 ## Progress against plan
 
-- Implemented the local runtime, Flyway schema and reference seed, catalogue and availability endpoints, transactional/idempotent booking, and customer-scoped appointment reads.
-- Added a browser-based local demo UI at `/` covering the customer booking, availability, custom service, idempotency, and appointment-details flows; it uses the real API and does not fabricate appointments.
+- Implemented the local runtime, Flyway schema and reference seed, catalogue and availability endpoints, transactional resource-constrained booking, and customer-scoped appointment reads.
+- Added a browser-based local demo UI at `/` covering customer booking, availability, custom service, and appointment details; it uses the real API and does not fabricate appointments.
 - Added unit, PostgreSQL component, and HTTP system tests. `./mvnw -B test` passes all 14 tests.
 - `./run-local.sh config` passes. `./run-local.sh up --build --wait` builds and starts the stack, then returns after both PostgreSQL and the API are healthy.
-- Verified the live UI in a browser at desktop and mobile widths, including availability, booking, idempotent replay, custom-service availability, and customer-scoped appointment details. The UI static page is covered by the HTTP system test.
+- Verified the live UI in a browser at desktop and mobile widths, including availability, booking, custom-service availability, and customer-scoped appointment details. The UI static page is covered by the HTTP system test.
 - Verified the live health endpoint, dealership and vehicle catalogue, availability response, and seeded counts: 2 customers, 2 dealerships, 4 services, and 0 appointments.
-- Remaining delivery step: create the planned focused local commits after Git author name and email are configured. No remote or push is configured.
+- The repository is committed locally on `main`; no remote or push is configured.
 
 ## Agreed scope and decisions
 
@@ -32,12 +32,12 @@ It invokes `docker compose up --build --wait`, waits for PostgreSQL and API heal
 - **Development identity:** Use a seeded customer selected by `X-User-Id` in the local profile only. This is a test identity selector, not authentication or authorization for production.
 - **Seed boundary:** Include customers, vehicles, dealerships, services, bays, technicians, technician/service eligibility, and business hours. Do not insert appointment rows in migrations, fixtures, or seed SQL.
 - **Persistence:** Use Flyway versioned migrations. Store appointments in PostgreSQL; keep reference-data seeds local-profile-only.
-- **Booking correctness:** Use a transaction and PostgreSQL exclusion constraints over `[start, end)` for bay and technician conflicts. Do not use a global dealership/slot lock. If a race causes exclusion SQLSTATE `23P01`, retry from fresh availability a bounded number of times; otherwise return HTTP 409.
-- **Idempotency:** Require `Idempotency-Key`. Serialize requests using the same customer/key, return the persisted appointment for the same payload, and reject reuse with a different payload.
+- **Booking correctness:** Use a transaction and PostgreSQL exclusion constraints over `[start, end)` for bay and technician conflicts. Do not use a global dealership/slot lock. If a race causes exclusion SQLSTATE `23P01`, try another eligible resource pair in the same booking attempt; if none remain, return HTTP 409.
+- **Request retries:** Do not implement request idempotency or duplicate suppression. Each `POST /api/v1/appointments` call is a separate booking attempt.
 - **Service/time rules:** Listed services have fixed duration. Custom services require a description and explicit end time. Validate 30-minute increments, one local business day, dealership hours, dealership offering, and technician eligibility.
 - **Availability:** Availability checks report whether resources appear available at query time; they do not reserve a bay or technician. Booking rechecks atomically.
 - **Conflict policy:** First confirmed wins. A losing request remains unconfirmed and receives HTTP 409.
-- **Local demo UI:** Serve a dependency-free browser interface from Spring Boot at `/`. Use API-provided catalogue and vehicle data, real availability/booking requests, a local customer selector, idempotency-key replay, and customer-scoped appointment details. Do not seed appointments.
+- **Local demo UI:** Serve a dependency-free browser interface from Spring Boot at `/`. Use API-provided catalogue and vehicle data, real availability/booking requests, a local customer selector, and customer-scoped appointment details. Do not seed appointments.
 
 ## Implementation sequence and acceptance checks
 
@@ -68,7 +68,7 @@ It invokes `docker compose up --build --wait`, waits for PostgreSQL and API heal
 1. Create Flyway migration tables for customers, vehicles, dealerships, service types, dealership offerings, bays, technicians, technician/service eligibility, business hours, and appointments.
 2. Enforce ownership and dealership consistency with foreign keys; enforce service eligibility for the assigned technician.
 3. Add `btree_gist` and separate GiST exclusion constraints for overlapping bay and technician bookings using half-open intervals.
-4. Add duration, interval, custom-service, and idempotency-key constraints.
+4. Add duration, interval, and custom-service constraints.
 5. Add a local-only Flyway seed with at least two customers, multiple dealerships and resources, fixed-duration services, and a custom-service eligibility category.
 6. Do not add any `INSERT INTO appointments` to migrations, fixtures, or local seed data.
 
@@ -77,7 +77,7 @@ It invokes `docker compose up --build --wait`, waits for PostgreSQL and API heal
 - A clean PostgreSQL database migrates successfully.
 - Reference rows exist only when the `local` profile is active.
 - The appointment row count is zero immediately after startup.
-- An invalid ownership/dealership reference, duplicate customer/idempotency key, or overlapping resource insert is rejected by PostgreSQL.
+- An invalid ownership/dealership reference or overlapping resource insert is rejected by PostgreSQL.
 - An appointment ending exactly when another starts is accepted.
 
 **Commit boundary:** `feat: add scheduler schema and local seed data`.
@@ -109,19 +109,18 @@ It invokes `docker compose up --build --wait`, waits for PostgreSQL and API heal
 
 **Tasks**
 
-1. Add `POST /api/v1/appointments` with `X-User-Id`, `Idempotency-Key`, vehicle, dealership, service, and interval.
+1. Add `POST /api/v1/appointments` with `X-User-Id`, vehicle, dealership, service, and interval.
 2. Revalidate customer, vehicle ownership, dealership offering, time rules, business hours, and service eligibility at booking time.
-3. Acquire a transaction-scoped lock for the same customer/idempotency key, then return an existing appointment for an identical request or reject a changed payload.
+3. Begin a transaction and search for an eligible bay/technician pair with no overlapping appointment.
 4. Select an available bay/qualified-technician pair and insert the confirmed appointment in one transaction.
-5. If PostgreSQL rejects a concurrent overlap with SQLSTATE `23P01`, retry from fresh availability up to a bounded limit; when no pair remains, return HTTP 409.
+5. If PostgreSQL rejects a concurrent overlap with SQLSTATE `23P01`, try other eligible resource pairs within the same booking attempt; when none remain, return HTTP 409.
 6. Add customer-scoped `GET /api/v1/appointments` and `GET /api/v1/appointments/{appointmentId}`.
 7. Return explicit validation, not-found, and conflict errors; do not convert unexpected database failures into success-shaped responses.
 
 **Acceptance checks**
 
 - A valid booking creates exactly one confirmed appointment with customer, vehicle, service, dealership, bay, technician, and interval linked.
-- A same-key/same-payload retry returns the original appointment without another row.
-- A same-key/different-payload request returns HTTP 409.
+- Repeating an identical POST creates a separate appointment if another eligible resource pair remains; there is no request deduplication.
 - A conflicting booking returns HTTP 409 and creates no partial row.
 - A request cannot read another customer's appointment or book another customer's vehicle.
 - Concurrent requests cannot create overlapping assignments; the database remains the final authority.
@@ -133,9 +132,9 @@ It invokes `docker compose up --build --wait`, waits for PostgreSQL and API heal
 **Tasks**
 
 1. Add pure unit tests for interval normalization and validation.
-2. Add Testcontainers component tests against PostgreSQL for migrations, repository queries, constraints, rollback, and idempotency.
+2. Add Testcontainers component tests against PostgreSQL for migrations, repository queries, constraints, rollback, and repeated distinct booking requests.
 3. Add HTTP system tests using a random port and PostgreSQL; verify startup state and end-to-end booking behavior.
-4. Add a deterministic concurrency test using a dealership with one bay and one eligible technician.
+4. Add deterministic concurrency tests for both a dealership with one resource pair and one with multiple resource pairs.
 5. Assert both API response shapes/statuses and persisted database rows.
 6. Document endpoint contracts, sample customer IDs, example requests, local startup/reset, and test commands.
 7. Run the entire Maven test suite, validate Compose, start the stack, exercise the HTTP flow, and inspect the Git diff before final commits.
@@ -146,7 +145,7 @@ It invokes `docker compose up --build --wait`, waits for PostgreSQL and API heal
 - `./run-local.sh config` passes.
 - `./run-local.sh` starts the complete local stack and waits for health to become `UP`.
 - The appointment table starts empty; an API request creates the first appointment.
-- The concurrency test confirms one success and one HTTP 409 for a single available resource pair.
+- Concurrent claims for a single resource pair produce one success and one HTTP 409; a multi-pair dealership uses both available pairs before returning 409 for an additional claim.
 
 **Commit boundary:** `test: cover booking rules and local system flow`.
 
@@ -164,9 +163,9 @@ Use JUnit 5 and Spring test support. Use PostgreSQL Testcontainers rather than H
 | Technician eligibility | Request a service for which no technician at that dealership is qualified. | Availability is false and booking returns 409; no unqualified technician is assigned. |
 | PostgreSQL constraints | Insert overlapping records on the same bay, then same technician; insert a cross-dealership assignment; insert a wrong-owner vehicle. | Each invalid write is rejected by the specific DB constraint/FK; adjacent intervals and different resources remain valid. |
 | Transaction rollback | Force an insert to fail after transaction work begins. | No appointment or partial assignment remains committed. |
-| Idempotency | Repeat an identical key/payload; reuse the key for a changed vehicle, service, or interval; race duplicate requests. | Identical calls resolve to one appointment; altered payload is 409; no duplicate row is stored. |
-| Concurrent booking | Send simultaneous requests for the only available bay/technician pair at one dealership. | Exactly one is confirmed; the other receives 409; exactly one appointment row remains. |
-| API/system flow | Start Compose, inspect health/catalogue/vehicles, check availability, book, retrieve, list, and retry a conflict. | Health is `UP`; reference data exists; appointments start empty; only the API creates appointment rows; ownership is enforced. |
+| Repeated POSTs | Send the same booking request more than once when multiple resource pairs are available. | Each POST creates a distinct appointment; the API does not deduplicate requests. |
+| Concurrent booking | Send simultaneous requests at a dealership with one resource pair, then at one with multiple eligible pairs. | A single pair yields one confirmation and one 409; multiple pairs are used before the remaining request gets 409; no resources overlap. |
+| API/system flow | Start Compose, inspect health/catalogue/vehicles, check availability, book, retrieve, and list. | Health is `UP`; reference data exists; appointments start empty; only the API creates appointment rows; ownership is enforced. |
 | Request errors | Omit/mangle required headers, UUIDs, JSON, timestamps, and required fields. | Consistent 400 JSON error bodies; no stack traces or partial writes are returned. |
 
 Commands:
@@ -187,7 +186,7 @@ Commands:
 | `GET /api/v1/dealerships/{id}/services` | List services offered at a dealership | Not required |
 | `GET /api/v1/vehicles` | List current customer's vehicles | `X-User-Id` |
 | `POST /api/v1/availability` | Check an interval without reserving it | Not required |
-| `POST /api/v1/appointments` | Create or replay a booking | `X-User-Id`, `Idempotency-Key` |
+| `POST /api/v1/appointments` | Create a booking | `X-User-Id` |
 | `GET /api/v1/appointments` | List current customer's appointments | `X-User-Id` |
 | `GET /api/v1/appointments/{id}` | Read an appointment owned by current customer | `X-User-Id` |
 | `GET /actuator/health` | Container readiness | Not required |
