@@ -84,3 +84,7 @@ After completing each step in the implementation plan, I run an AI-driven agenti
 8. **Push:** Push the branch to GitHub after the required workflow stages pass.
 
 The developer remains the final reviewer. By the time I review a change, the workflow has filtered out many routine issues, so I can focus on the remaining design and correctness decisions. AI assistance supports that review; it does not replace it.
+
+## Reducing AI cost with AXI and RTK
+
+I also use tools such as [AXI](https://axi.md/) and [RTK](https://github.com/rtk-ai/rtk) to reduce AI usage cost. A significant share of token consumption comes from command-line work: the agent runs commands to inspect, build, and test the project, then reads their output. I use these tools to summarize results and filter out nonessential details, so the agent receives the information needed to complete and verify a task without consuming tokens on verbose or irrelevant output. The goal is to reduce noise, not skip checks: important failures and verification evidence must still be preserved.
