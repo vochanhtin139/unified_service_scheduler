@@ -2,7 +2,7 @@
 
 - **Target length:** approximately 7½ minutes
 - **AI collaboration section:** approximately 1½ minutes
-- **Slide deck:** `.lavish/keyloop-video-presentation.html`
+- **Slide deck:** `docs/keyloop-video-presentation.html`
 
 Open [`keyloop-video-presentation.html`](./keyloop-video-presentation.html) in a browser and advance with the arrow keys or Space. Print from the browser if you need a PDF copy. Replace **[Your Name]** before recording. The demo creates a real appointment in the local database; do not run `./run-local.sh down --volumes` unless you intentionally want to erase local data.
 
