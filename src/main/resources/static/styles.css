@@ -117,15 +117,6 @@ h1 em { color: var(--green); font-style: normal; font-weight: 800; }
 .button-primary:hover { background: var(--green-deep); }
 .button-secondary { border-color: #dfe7e1; background: #fff; color: #496258; }
 .button-secondary:hover { border-color: #abc9b7; background: #f8fbf8; }
-.button-secondary svg { width: 15px; height: 15px; }
-.button-icon { font-size: 18px; line-height: 1; transform: rotate(-20deg); }
-.availability-result { margin-top: 16px; padding: 13px 15px; border: 1px solid #d4e9dc; border-radius: 10px; background: #f2faf5; }
-.availability-result.is-unavailable { border-color: #f0dfc9; background: #fff9f0; }
-.result-title { display: flex; align-items: center; gap: 8px; color: #327457; font-size: 11px; font-weight: 700; }
-.is-unavailable .result-title { color: #a2692d; }
-.result-check { display: grid; width: 19px; height: 19px; place-items: center; border-radius: 50%; background: #dcefe3; font-size: 11px; }
-.is-unavailable .result-check { background: #f8ebd9; }
-.availability-result p { margin: 6px 0 0 27px; color: #7d8b83; font-size: 9px; line-height: 1.55; }
 .notice { margin-top: 12px; padding: 11px 13px; border: 1px solid #cfe7d7; border-radius: 8px; background: #f2faf5; color: #386e4d; font-size: 10px; line-height: 1.5; }
 .notice.is-error { border-color: #f0d7d2; background: var(--red-soft); color: #9e4238; }
 .notice.is-warning { border-color: #efdfc3; background: #fff9ed; color: #8c662c; }

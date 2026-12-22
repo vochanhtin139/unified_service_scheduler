@@ -7,7 +7,7 @@
 
 The Unified Service Scheduler lets a customer request an appointment for a vehicle, service, dealership, and time. A booking is confirmed only when one service bay and one technician qualified for that service are both available for the full interval. The design uses a Java/Spring Boot REST service and Aurora PostgreSQL as the authoritative booking system; the database enforces resource-time exclusivity so concurrent requests cannot overbook.
 
-The production target is AWS: CloudFront/WAF and a public load balancer lead to Kong outside EKS, which routes through a private load balancer to stateless scheduler pods. OpenTelemetry and OpenSearch provide correlated logs, metrics, traces, dashboards, and dashboard-only alerts. For the coding challenge, the production topology is a target design; local development can use containers and sample data without an EKS cluster.
+The production target is AWS: CloudFront/WAF forwards requests to a protected Kong origin outside EKS, which routes through a private load balancer to stateless scheduler pods. OpenTelemetry and OpenSearch provide correlated logs, metrics, traces, dashboards, and dashboard-only alerts. This simpler edge path omits a public ALB in front of the single Kong instance. For the coding challenge, the production topology is a target design; local development can use containers and sample data without an EKS cluster.
 
 ## 1. Our understanding of the requirements
 
@@ -89,17 +89,13 @@ The production target is AWS, with Amazon EKS running the application across mul
 
 ![Production architecture and technology diagram for the Unified Service Scheduler](diagrams/production-architecture.svg)
 
-**Route 53 is DNS, not a proxy.** When a customer opens the service's domain, Route 53 resolves it to the CloudFront distribution address. API requests flow from CloudFront/WAF through a public ALB to Kong Gateway, then through a private NLB to the scheduler pods in EKS. Application traffic does not pass through Route 53.
-
 ### Component responsibilities
 
 | Component | Role in this design |
 |---|---|---|
 | Web application | Lets visitors view availability and signed-in customers manage vehicles and appointments. |
-| Route 53 | Resolves the application domain to CloudFront; it does not proxy application requests. |
-| CloudFront, AWS WAF, and Shield Standard | Serves static content, forwards API traffic, and provides edge protection. WAF rules filter common unwanted web traffic. |
-| Public Application Load Balancer (ALB) | Receives HTTPS traffic from CloudFront and forwards it to Kong. |
-| Kong API Gateway, outside EKS | Applies gateway policies, routes requests to the scheduler, and creates the authoritative correlation ID. |
+| CloudFront, AWS WAF, and Shield Standard | Serves static content, forwards API traffic to Kong, and provides edge protection. WAF rules filter common unwanted web traffic. |
+| Kong API Gateway, outside EKS | Acts as the protected CloudFront origin, applies gateway policies, routes requests to the scheduler, and creates the authoritative correlation ID. Its origin must reject direct traffic that bypasses CloudFront. |
 | Private Network Load Balancer (NLB) | Provides Kong a private upstream endpoint for the EKS service without exposing scheduler pods publicly. |
 | Amazon EKS | Runs stateless Spring Boot pods across three Availability Zones; readiness checks and horizontal autoscaling support availability and changing load. |
 | Scheduler Service | Implements customer, vehicle, dealership, service catalogue, availability, and booking rules as a modular monolith. |
@@ -110,7 +106,7 @@ The production target is AWS, with Amazon EKS running the application across mul
 
 ### Request and booking data flow
 
-1. A visitor opens the web application. Route 53 resolves the domain to CloudFront; CloudFront serves the web assets. When the client requests data, HTTPS traffic passes through WAF and the public ALB to Kong.
+1. CloudFront serves the web application and static assets. API requests pass through WAF directly to the protected Kong origin; Kong accepts origin traffic only from CloudFront so clients cannot bypass the edge protections.
 2. A visitor may request dealership/service availability without signing in. The scheduler checks catalogue, service duration, dealership-local resources, technician qualification, and existing appointment intervals, then returns times that appear available. This is an advisory result, not a reservation.
 3. To book, the customer signs in through Cognito. The client sends the access token and a booking request containing the selected vehicle, dealership, service (or custom description), and interval to `POST /api/v1/appointments`.
 4. Kong removes any client-supplied `X-Correlation-ID`, generates a UUID v4, forwards it with the request, and returns it in the response. Kong routes the request over the private NLB to a scheduler pod.
@@ -127,7 +123,7 @@ The production target is AWS, with Amazon EKS running the application across mul
 | API | REST over HTTPS, JSON, documented with OpenAPI | Fits a browser-based booking flow and resource-oriented operations, is broadly interoperable, and provides a stable contract for a frontend or test harness. OpenAPI makes request/response shapes and error cases reviewable and supports contract testing. GraphQL or gRPC would add complexity without a current need for flexible client queries or service-to-service streaming. |
 | Database | Aurora PostgreSQL-Compatible, Multi-AZ | The data is relational and requires atomic creation of an appointment with both resource assignments. PostgreSQL transactions, foreign keys, checks, range types, and exclusion constraints can enforce “no overlapping appointment per bay or technician” at the system-of-record boundary. This is a stronger fit for correctness than relying on application-only checks or an eventually consistent store. |
 | Runtime | Amazon EKS, three Availability Zones, managed nodes, HPA | Provides a production container platform and independent horizontal scaling for stateless pods. It is an operationally heavier choice than a single VM or managed application runtime, so the challenge itself should run locally with containers; EKS is the stated production target, not a local-development prerequisite. |
-| Edge and gateway | Route 53, CloudFront, WAF, public ALB, Kong outside EKS, private NLB | Separates DNS, edge protection, public entry, gateway policy, and private application routing. Keeping Kong outside EKS allows it to be operated and scaled independently of scheduler deployments; the trade-off is an extra network hop and separate gateway capacity to operate. |
+| Edge and gateway | CloudFront, WAF, Kong outside EKS, private NLB | CloudFront/WAF provides edge delivery and protection; Kong applies API policies; the private NLB gives Kong access to the EKS service. Omitting a public ALB avoids an extra hop that would not distribute traffic across the single Kong instance. Restrict Kong's origin to CloudFront; a single Kong instance remains a production availability risk unless it is made highly available. |
 | Identity | Amazon Cognito with OpenID Connect | Provides managed customer authentication and standard tokens. The application still performs authorization checks, including vehicle ownership; authentication alone is not authorization. |
 | Observability | OpenTelemetry and Amazon OpenSearch Service/Dashboards | Uses vendor-neutral instrumentation and trace context while keeping the agreed search, visualization, and alerting workflow in OpenSearch. No Grafana or email alert channel is part of this design. |
 | Secrets and encryption | AWS Secrets Manager and AWS KMS | Keeps credentials out of application images/configuration and provides managed key and secret lifecycle controls. |
@@ -151,14 +147,14 @@ An application-side “check, then insert” is not sufficient: two requests can
 - PostgreSQL exclusion constraints over half-open appointment intervals (`[start, end)`) prevent overlapping active bookings on the same bay or the same technician. The service can try another eligible resource pair if a candidate conflicts; if none is available, the customer gets a conflict response and can choose another time.
 - Resource selection and database constraints are scoped to the dealership. Do not serialize every customer's request behind a single global dealership/slot lock.
 - Read replicas can serve non-authoritative views; they must not be used for the final availability decision because replication can lag.
-- Require authenticated access to customer data and bookings, enforce vehicle ownership, validate service eligibility, use TLS, least-privilege IAM roles for service accounts, secret rotation, audit logs, and edge/API rate limits.
+- Require authenticated access to customer data and bookings, enforce vehicle ownership, validate service eligibility, use TLS, least-privilege IAM roles for service accounts, secret rotation, audit logs, and edge/API rate limits. Restrict Kong's origin ingress to CloudFront so callers cannot bypass CloudFront/WAF.
 
 ### Scale and recovery
 
 - Run the EKS cluster and application across at least three Availability Zones. Use readiness/liveness probes, pod disruption budgets, resource requests/limits, and autoscaling based on measured load.
 - Use connection pooling to protect the database from connection spikes; evaluate Amazon RDS Proxy against load-test results. Scale read capacity separately from the booking writer.
 - Start with one AWS region and a single authoritative database writer for booking consistency. Use multi-AZ failover, point-in-time recovery, and cross-region backups or a warm recovery target. Do not use active-active booking writes across regions until conflict ownership is explicitly designed.
-- Run Kong and its public ALB across multiple Availability Zones, independently from EKS. This isolates gateway scaling and operations from scheduler deployments, at the cost of an extra network hop and separate gateway capacity to operate.
+- The simplified topology has one Kong instance directly behind CloudFront, so Kong is a single point of failure. If production availability requires gateway failover, deploy multiple Kong instances and add an appropriate ingress/load-balancing layer.
 - Instrument booking success/conflict rates, API latency, and database lock waits. Set explicit availability, latency, recovery-time, and recovery-point objectives before production launch.
 - “One million users” is not a capacity target by itself. Size pod counts and database capacity from expected peak concurrent users, availability searches, bookings per second, and load tests. If the service later outgrows one database cluster, partition by dealership while keeping each dealership's booking and resource records in one consistency boundary.
 

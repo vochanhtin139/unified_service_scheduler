@@ -29,7 +29,6 @@ const elements = {
   customDescription: document.querySelector("#customDescription"),
   endTimeInput: document.querySelector("#endTimeInput"),
   durationSummary: document.querySelector("#durationSummary"),
-  availabilityResult: document.querySelector("#availabilityResult"),
   bookingNotice: document.querySelector("#bookingNotice"),
   appointmentList: document.querySelector("#appointmentList"),
   appointmentDetail: document.querySelector("#appointmentDetail"),
@@ -102,11 +101,6 @@ function showNotice(message, type = "success") {
 function clearNotice() {
   elements.bookingNotice.hidden = true;
   elements.bookingNotice.textContent = "";
-}
-
-function clearAvailabilityResult() {
-  elements.availabilityResult.hidden = true;
-  elements.availabilityResult.replaceChildren();
 }
 
 function setSelectOptions(select, items, labelFor, emptyText) {
@@ -337,7 +331,7 @@ function renderAppointments() {
   if (!state.appointments.length) {
     const empty = document.createElement("div");
     empty.className = "empty-list";
-    empty.innerHTML = "<span aria-hidden=\"true\">＋</span><strong>No appointments yet</strong><p>Availability checks are advisory. Confirm a booking to create the first real appointment.</p>";
+    empty.innerHTML = "<span aria-hidden=\"true\">＋</span><strong>No appointments yet</strong><p>Confirm a booking to create the first real appointment.</p>";
     elements.appointmentList.append(empty);
     return;
   }
@@ -434,53 +428,6 @@ async function loadAppointmentDetails(appointmentId) {
     elements.appointmentDetail.append(header, grid);
   } catch (error) {
     showNotice(error.message, "error");
-  }
-}
-
-function showAvailability(result) {
-  const dealership = currentDealership();
-  elements.availabilityResult.hidden = false;
-  elements.availabilityResult.classList.toggle("is-unavailable", !result.available);
-  const title = result.available ? "Time looks available" : "No capacity at this time";
-  const timeRange = result.startsAt && result.endsAt
-    ? `${displayDateTime(result.startsAt, dealership.timeZone)} — ${new Intl.DateTimeFormat(undefined, {
-      timeZone: dealership.timeZone,
-      hour: "numeric",
-      minute: "2-digit"
-    }).format(new Date(result.endsAt))} · ${result.durationMinutes} min`
-    : "";
-  elements.availabilityResult.replaceChildren();
-  const heading = document.createElement("div");
-  heading.className = "result-title";
-  const icon = document.createElement("span");
-  icon.className = "result-check";
-  icon.textContent = result.available ? "✓" : "!";
-  heading.append(icon, document.createTextNode(title));
-  const details = document.createElement("p");
-  details.textContent = [
-    timeRange,
-    result.reason,
-    result.available ? "This check does not reserve resources." : ""
-  ].filter(Boolean).join(" · ");
-  elements.availabilityResult.append(heading, details);
-}
-
-async function runAvailabilityCheck() {
-  clearNotice();
-  if (!document.querySelector("#bookingForm").reportValidity()) return;
-  const button = document.querySelector("#checkAvailabilityButton");
-  button.disabled = true;
-  try {
-    const payload = currentInterval();
-    const result = await request("/api/v1/availability", {
-      method: "POST",
-      body: JSON.stringify(payload)
-    });
-    showAvailability(result);
-  } catch (error) {
-    showNotice(error.message, error.status === 409 ? "warning" : "error");
-  } finally {
-    button.disabled = false;
   }
 }
 
@@ -583,7 +530,6 @@ document.querySelectorAll(".view-tab").forEach((tab) => {
   tab.addEventListener("click", () => activateView(tab.dataset.view));
 });
 document.querySelector("#openAppointmentsButton").addEventListener("click", () => activateView("appointmentsView"));
-document.querySelector("#checkAvailabilityButton").addEventListener("click", runAvailabilityCheck);
 document.querySelector("#bookButton").addEventListener("click", createBooking);
 document.querySelector("#refreshAppointmentsButton").addEventListener("click", () => {
   refreshAppointments().catch((error) => showNotice(error.message, "error"));
@@ -591,20 +537,11 @@ document.querySelector("#refreshAppointmentsButton").addEventListener("click", (
 elements.customerSelect.addEventListener("change", onCustomerChange);
 elements.dealershipSelect.addEventListener("change", () => {
   clearNotice();
-  clearAvailabilityResult();
   loadServices().catch((error) => showNotice(error.message, "error"));
 });
 elements.serviceSelect.addEventListener("change", () => {
-  clearAvailabilityResult();
   updateServiceFields();
 });
-elements.vehicleSelect.addEventListener("change", clearAvailabilityResult);
-elements.timeInput.addEventListener("input", () => {
-  clearAvailabilityResult();
-  updateDurationSummary();
-});
-elements.dateInput.addEventListener("input", clearAvailabilityResult);
-elements.customDescription.addEventListener("input", clearAvailabilityResult);
-elements.endTimeInput.addEventListener("input", clearAvailabilityResult);
+elements.timeInput.addEventListener("input", () => updateDurationSummary());
 
 initialize();

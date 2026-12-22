@@ -64,7 +64,7 @@ The local database uses development-only credentials and a named volume. Stop th
 
 ## Scope
 
-The local version does not implement Route 53, CloudFront, ALB, Cognito, Kong, or OpenTelemetry. A seeded customer is selected through a development-only `X-User-Id` header; this is not production authentication. All appointment rows must be created through the API.
+The local version does not implement Route 53, CloudFront, Cognito, Kong, or OpenTelemetry. A seeded customer is selected through a development-only `X-User-Id` header; this is not production authentication. All appointment rows must be created through the API.
 
 ## Build and tests
 

@@ -29,7 +29,7 @@ It invokes `docker compose up --build --wait`, waits for PostgreSQL and API heal
 
 - **Backend:** Java 21, Spring Boot 4.2.1, Maven, REST/JSON, JDBC, Flyway, PostgreSQL 17.
 - **Local platform:** Docker Compose starts PostgreSQL and the Spring Boot container. The multi-stage Dockerfile builds with Maven/JDK 21 and runs on a JRE 21 image.
-- **Cloud exclusions:** Do not build or emulate Route 53, CloudFront, ALB, Cognito, Kong, or OpenTelemetry locally.
+- **Cloud exclusions:** Do not build or emulate Route 53, CloudFront, Cognito, Kong, or OpenTelemetry locally.
 - **Development identity:** Use a seeded customer selected by `X-User-Id` in the local profile only. This is a test identity selector, not authentication or authorization for production.
 - **Seed boundary:** Include customers, vehicles, dealerships, services, bays, technicians, technician/service eligibility, and business hours. Do not insert appointment rows in migrations, fixtures, or seed SQL.
 - **Persistence:** Use Flyway versioned migrations. Store appointments in PostgreSQL; keep reference-data seeds local-profile-only.

@@ -138,20 +138,16 @@
                   <svg viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.25" stroke="currentColor" stroke-width="1.5"/><path d="M10 5.75v4.5l3 1.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
                 </span>
                 <span id="durationSummary">Select a service to see its duration.</span>
-                <span class="duration-tag">ADVISORY CHECK</span>
+                <span class="duration-tag">CHECK ON CONFIRM</span>
               </div>
 
               <div class="form-actions">
-                <button id="checkAvailabilityButton" class="button button-secondary" type="button">
-                  <span class="button-icon" aria-hidden="true">⌕</span> Check availability
-                </button>
                 <button id="bookButton" class="button button-primary" type="button">
                   Confirm appointment <span aria-hidden="true">↗</span>
                 </button>
               </div>
             </form>
 
-            <div id="availabilityResult" class="availability-result" hidden aria-live="polite"></div>
             <div id="bookingNotice" class="notice" role="status" aria-live="polite" hidden></div>
           </section>
 
@@ -161,10 +157,10 @@
                 <span class="aside-icon green-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none"><path d="M4.75 12.5 9.5 17l9.75-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/></svg>
                 </span>
-                <span class="live-pill"><i></i> LIVE CHECK</span>
+                <span class="live-pill"><i></i> ON CONFIRM</span>
               </div>
-              <h3>Availability is a snapshot</h3>
-              <p>Checking a time does not reserve capacity. When you confirm, the API rechecks and assigns an eligible bay and technician in one transaction.</p>
+              <h3>Availability is checked when you confirm</h3>
+              <p>The API checks capacity on confirmation, then assigns an eligible bay and qualified technician in one transaction.</p>
               <div class="capacity-rule"><span>Booking guarantee</span><strong>First confirmed wins</strong></div>
             </section>
 
@@ -172,7 +168,7 @@
               <p class="section-label"><span>02</span> DEMO PATH</p>
               <h3>Walk through the journey</h3>
               <ol class="demo-steps">
-                <li><span>1</span><div><strong>Check a time</strong><small>See the live capacity response.</small></div></li>
+                <li><span>1</span><div><strong>Choose a time</strong><small>Capacity is checked when you confirm.</small></div></li>
                 <li><span>2</span><div><strong>Confirm the booking</strong><small>A real appointment is saved.</small></div></li>
                 <li><span>3</span><div><strong>Review the appointment</strong><small>See the assigned resources and status.</small></div></li>
                 <li><span>4</span><div><strong>Switch customers</strong><small>Compare owner-scoped records.</small></div></li>

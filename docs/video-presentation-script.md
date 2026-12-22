@@ -18,7 +18,7 @@ Only then should the system persist a confirmed appointment that connects the cu
 
 ## 1:20–2:20 — Slide 3: System design
 
-The production design is an AWS target: requests go through CloudFront and edge protection, a public load balancer, Kong outside EKS, a private load balancer, and stateless Spring Boot scheduler pods. Aurora PostgreSQL is the booking source of truth. Cognito handles production identity, and OpenTelemetry sends service telemetry to OpenSearch. Route 53 resolves the domain; it is not a request proxy.
+The production design is an AWS target: requests go through CloudFront and edge protection directly to a protected Kong origin outside EKS, then through a private load balancer to stateless Spring Boot scheduler pods. Aurora PostgreSQL is the booking source of truth. Cognito handles production identity, and OpenTelemetry sends service telemetry to OpenSearch. I omitted the public ALB because there is one Kong instance and the private NLB already provides the path into the scheduler service.
 
 I kept local development deliberately smaller. Docker Compose starts the real Spring Boot service and PostgreSQL with one command. The sample customer header is only a local demo identity selector; I did not pretend it was production authentication or mock the excluded cloud services.
 
@@ -52,15 +52,16 @@ I also use AXI and RTK to summarize command output and filter nonessential detai
 
 1. Switch to the local application and point out that the UI reports the API connection and offers a demo customer selector.
 2. Select a dealership, a vehicle owned by the selected customer, a service, and a future weekday time.
-3. Click **Check availability**. Explain that this is an advisory result and reserves nothing.
-4. If the time is available, click **Confirm appointment**. Explain that the API rechecks capacity and persists the appointment. If the slot has filled, show the conflict message and choose another time rather than presenting it as booked.
+3. Click **Confirm appointment**. Explain that the API checks capacity, assigns an eligible bay and technician, and persists the appointment in one transaction. If the slot has filled, show the conflict message and choose another time rather than presenting it as booked.
 5. Open **My appointments**, select the new appointment, and show its status and assigned bay and technician.
 6. Switch to the other demo customer and point out that appointment reads are scoped to that customer.
 
 The local database may already contain appointments from earlier demos. A fresh database starts with none; this walkthrough uses real appointments either way, not fabricated UI records.
 
-## 7:05–7:45 — Slide 8: Learning and close
+## 7:05–7:55 — Slide 8: Learning and close
 
-The hardest part was making concurrency correct. I learned that a successful availability check is not a booking guarantee; the final guarantee must live at the database boundary where the appointment commits. I also learned that AI makes exploration and documentation faster, but only when I challenge its suggestions and verify the resulting behavior.
+The first challenge was understanding the business before writing code. I had to think from both sides: as a customer, what makes a service appointment clear and dependable? As a dealership, what capacity, information and constraints are needed to deliver it? Tracing the end-to-end journey helped me consider exceptions, not just the happy path.
 
-The result is a small local system that demonstrates the core business rule with real persistence, while keeping production infrastructure clearly identified as a future deployment target. Thank you for watching.
+My second challenge was thinking beyond functionality. A system also needs maintainability, reliability, observability and scalability, and those qualities involve trade-offs. This demo shows a working core flow, but I have not proven it can serve millions of users. That is an area I want to develop by learning how large platforms such as Netflix, Spotify and Twitter approach these problems, then applying ideas that fit the requirements.
+
+My main lesson is to understand the business first and make design choices honestly, based on evidence. Thank you for watching.
